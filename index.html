@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f7f6">
+  <title>Ponto eletrônico | TOTÓ AUTO CENTER</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#inicio" aria-label="TOTÓ AUTO CENTER, início">
+      <span class="brand-mark" aria-hidden="true">T</span>
+      <span><strong>TOTÓ</strong><small>AUTO CENTER</small></span>
+    </a>
+    <span class="top-label">PONTO ELETRÔNICO</span>
+  </header>
+
+  <main id="inicio">
+    <section class="screen active" id="login-screen" aria-labelledby="welcome-title">
+      <div class="intro">
+        <span class="eyebrow"><i></i> REGISTRO DE JORNADA</span>
+        <h1 id="welcome-title">Seu dia começa<br>com um <em>registro.</em></h1>
+        <p>Entre para acessar o registro de ponto da empresa.</p>
+      </div>
+      <form class="card login-card" id="login-form">
+        <div class="card-heading"><div><span class="step-label">ACESSO DO FUNCIONÁRIO</span><h2>Boas-vindas</h2></div><span class="round-icon" aria-hidden="true">↗</span></div>
+        <label for="username">Login</label>
+        <input id="username" name="username" autocomplete="username" placeholder="Seu login" required>
+        <label for="password">Senha</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Sua senha" required>
+        <p class="form-message" id="login-message" role="status"></p>
+        <button class="button primary full" type="submit">Entrar <span aria-hidden="true">→</span></button>
+        <div class="divider"><span>PRÉVIA NAVEGÁVEL</span></div>
+        <button class="button quiet full" id="preview-button" type="button">Explorar fluxo de registro</button>
+        <p class="fine-print">A prévia permite experimentar as etapas sem autenticação nem envio de dados.</p>
+      </form>
+      <div class="login-foot"><span class="shield">◇</span> Acesso destinado aos funcionários da empresa</div>
+    </section>
+
+    <section class="screen" id="location-screen" aria-labelledby="location-title" hidden>
+      <div class="flow-head"><button class="back" data-go="login-screen" aria-label="Voltar">←</button><div><span class="step-label">REGISTRO DE PONTO</span><div class="progress"><b class="current"></b><b></b><b></b></div></div><span class="step-count">ETAPA 01 / 03</span></div>
+      <div class="flow-copy"><span class="eyebrow"><i></i> CONFIRME SUA LOCALIZAÇÃO</span><h1 id="location-title">Você está<br>no <em>local de trabalho?</em></h1><p>Confira a localização antes de continuar com o registro.</p></div>
+      <div class="card map-card">
+        <div class="map-top"><div class="live-dot"></div><span id="location-status">Aguardando sua localização</span><span class="map-label">MAPA</span></div>
+        <div class="map-art" id="map-art" aria-label="Representação visual da localização">
+          <div class="map-road road-one"></div><div class="map-road road-two"></div><div class="map-road road-three"></div><div class="map-road road-four"></div>
+          <div class="map-block block-a"></div><div class="map-block block-b"></div><div class="map-block block-c"></div><div class="map-block block-d"></div>
+          <div class="map-pin" aria-hidden="true"><span>•</span></div><span class="map-caption">SUA POSIÇÃO</span>
+        </div>
+        <div class="coords-row"><span class="coord-icon">⌖</span><div><strong id="coords">Localização ainda não obtida</strong><small>Precisão informada pelo dispositivo</small></div><button class="text-button" id="locate-button" type="button">Localizar</button></div>
+      </div>
+      <div class="notice"><span>i</span><p>O endereço e o raio permitido do local de trabalho ainda precisam ser cadastrados pelo administrador.</p></div>
+      <button class="button primary full" id="confirm-location" type="button" disabled>Confirmar localização <span aria-hidden="true">→</span></button>
+      <button class="button text-center full" data-go="login-screen" type="button">Cancelar</button>
+    </section>
+
+    <section class="screen" id="camera-screen" aria-labelledby="camera-title" hidden>
+      <div class="flow-head"><button class="back" data-go="location-screen" aria-label="Voltar">←</button><div><span class="step-label">REGISTRO DE PONTO</span><div class="progress"><b class="current"></b><b class="current"></b><b></b></div></div><span class="step-count">ETAPA 02 / 03</span></div>
+      <div class="flow-copy"><span class="eyebrow"><i></i> CONFIRMAÇÃO DE PRESENÇA</span><h1 id="camera-title">Um registro<br>com <em>presença.</em></h1><p>Use a câmera para tirar uma foto e seguir com o registro.</p></div>
+      <div class="camera-frame card"><video id="camera-video" autoplay playsinline hidden></video><canvas id="photo-canvas" hidden></canvas><div class="camera-placeholder" id="camera-placeholder"><span class="camera-glyph">◎</span><strong>A câmera aparecerá aqui</strong><small>A captura só acontece quando você tocar no botão.</small></div><span class="camera-tag" id="camera-tag">PRÉVIA LOCAL</span></div>
+      <p class="form-message" id="camera-message" role="status"></p>
+      <div class="camera-actions"><button class="button primary full" id="capture-button" type="button">Abrir câmera</button><label class="button quiet full upload-button" for="photo-file">Escolher foto</label><input type="file" id="photo-file" accept="image/*" capture="user" hidden></div>
+      <button class="button text-center full" data-go="location-screen" type="button">Voltar à localização</button>
+    </section>
+
+    <section class="screen" id="done-screen" aria-labelledby="done-title" hidden>
+      <div class="flow-head"><span class="step-label">REGISTRO DE PONTO</span><div class="progress"><b class="current"></b><b class="current"></b><b class="current"></b></div><span class="step-count">ETAPA 03 / 03</span></div>
+      <div class="success-mark">✓</div>
+      <div class="flow-copy centered"><span class="eyebrow"><i></i> PRÉVIA CONCLUÍDA</span><h1 id="done-title">Presença<br><em>registrada.</em></h1><p>Esta confirmação foi criada somente nesta prévia, sem ser enviada ou salva em um sistema.</p></div>
+      <div class="card receipt"><div class="receipt-top"><span>RESUMO DA PRÉVIA</span><span class="local-badge">LOCAL</span></div><div class="receipt-row"><span>Data e horário</span><strong id="receipt-time">—</strong></div><div class="receipt-row"><span>Localização</span><strong id="receipt-coords">—</strong></div><div class="receipt-row"><span>Foto</span><strong id="receipt-photo">Capturada nesta sessão</strong></div></div>
+      <button class="button primary full" id="new-record" type="button">Voltar ao início</button>
+      <p class="fine-print centered">A categoria da batida (chegada, intervalo ou saída) ainda será definida.</p>
+    </section>
+
+    <section class="screen admin-screen" id="admin-screen" aria-labelledby="admin-title" hidden>
+      <div class="flow-head"><button class="back" data-go="login-screen" aria-label="Voltar">←</button><span class="step-label">PRÉVIA ADMINISTRATIVA</span><span class="local-badge">SEM AUTENTICAÇÃO</span></div>
+      <div class="flow-copy"><span class="eyebrow"><i></i> PAINEL DO ADMINISTRADOR</span><h1 id="admin-title">Gestão de<br><em>presença.</em></h1><p>Uma visão inicial das áreas previstas no briefing.</p></div>
+      <div class="admin-tabs" role="tablist"><button class="tab selected" data-admin="cadastro" role="tab">Cadastro</button><button class="tab" data-admin="relatorios" role="tab">Relatórios</button><button class="tab" data-admin="justificativas" role="tab">Justificativas</button></div>
+      <div class="card admin-card" id="admin-panel"></div>
+      <div class="notice"><span>i</span><p>Esta interface é demonstrativa. Não há autenticação administrativa, base de funcionários, local configurado ou armazenamento conectado.</p></div>
+      <button class="button text-center full" data-go="login-screen" type="button">Voltar ao início</button>
+    </section>
+  </main>
+
+  <footer class="site-footer"><span>© TOTÓ AUTO CENTER</span><button id="admin-preview" type="button">Prévia administrativa</button><span>CONTROLE DE JORNADA</span></footer>
+  <script src="app.js"></script>
+</body>
+</html>
