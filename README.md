@@ -1,50 +1,48 @@
 # Ponto eletrônico — TOTÓ AUTO CENTER
 
-Sistema de ponto eletrônico planejado para controlar os horários de chegada, intervalo e saída dos funcionários da empresa e reunir registros por data e horário para consulta e relatório mensal.
+Sistema web em Node.js 24+ e SQLite. O funcionário entra, escolhe o tipo de batida, confirma as coordenadas e a distância da empresa e tira uma foto pela câmera. O servidor registra horário, local, foto e tipo. A conta administrativa gerencia locais, funcionários e horários e gera relatórios individuais em PDF.
 
-## Público e objetivo
+## Configuração
 
-Funcionários usam o sistema para registrar presença no local de trabalho. Administradores terão um painel restrito para cadastrar funcionários e local de trabalho, gerar relatórios individuais em PDF e anexar justificativas em PDF.
+1. Se necessário, copie `.env.example` para `.env` para configurar a hospedagem.
+2. A geolocalização usa a API nativa do navegador e não exige chave de serviço externo.
+3. Cadastre o local e os usuários pelo terminal. Informe as coordenadas reais da empresa e o raio em metros.
 
-## Fluxo previsto do funcionário
+```sh
+npm run db -- init
+npm run db -- local
+npm run db -- usuario
+npm run db -- horario
+npm run db -- listar
+```
 
-1. Entrar com login e senha.
-2. Iniciar o registro de ponto.
-3. Conferir e confirmar a localização apresentada no mapa.
-4. Tirar uma foto para registrar a presença no local de trabalho.
-5. Consultar a confirmação do registro.
+Os cadastros de locais e funcionários também podem ser feitos pelo painel administrativo após o login. Na área Horários, selecione funcionário e dia, informe entrada, saída e intervalos. Em Relatórios, selecione o mês e clique em Gerar PDF ao lado do funcionário. O limite adotado é de duas gerações por funcionário e mês de referência.
 
-## Prévia navegável
+No terminal, associe o ID do local a cada funcionário. Use `employee` para funcionário e `admin` para administrador. As senhas têm no mínimo 12 caracteres e são armazenadas como hash com salt. Horários e intervalos são cadastrados por local e dia da semana.
 
-Esta pasta contém a primeira prévia de interface em HTML, CSS e JavaScript, sem instalação de dependências.
+```sh
+npm start
+```
 
-1. Abra `index.html` no navegador.
-2. Selecione **Explorar fluxo de registro** para experimentar as etapas do funcionário.
-3. Autorize a localização quando o navegador solicitar, toque em **Localizar** e confirme para seguir à etapa da foto.
-4. Use a câmera ou selecione uma foto; depois, confirme para ver o resumo da prévia.
-5. Use **Prévia administrativa** no rodapé para navegar pelas áreas de cadastro, relatórios e justificativas.
+Abra http://127.0.0.1:8080. A câmera e o GPS exigem contexto seguro, como HTTPS ou localhost. Para usar em celulares pela rede ou pela internet, publique atrás de HTTPS, configure `NODE_ENV=production` e `PUBLIC_ORIGIN` com a origem HTTPS pública. Autorize a localização no dispositivo e no navegador.
 
-Na prévia, a confirmação é local e temporária: não há autenticação real, gravação de ponto no servidor, persistência de cadastros ou envio de arquivos. O mapa é ilustrativo; o briefing ainda não informa o endereço ou raio autorizado.
+## Comportamento e limites
 
-## Escopo descrito no briefing
+- A Geolocation API do navegador fornece coordenadas e precisão com permissão do dispositivo. A interface calcula a distância até o local cadastrado e o servidor a valida novamente. A tela exibe os dados de localização sem mapa ou serviço externo.
+- A interface não oferece seleção de arquivos. A foto é capturada com `getUserMedia` e enviada ao servidor ao confirmar.
+- O servidor verifica o raio do local, rejeita precisão informada superior ao raio e usa seu próprio relógio. GPS e câmera enviados pelo navegador podem ser manipulados por um cliente malicioso. A solução não comprova identidade ou presença física.
+- A ordem das batidas ainda não é imposta. O horário de funcionamento é armazenado para uso posterior nas regras de jornada.
+- Fotos e registros ficam em `data/ponto.sqlite`. Restrinja o acesso ao arquivo e aos backups e defina regras de retenção antes do uso real.
+- Justificativas e correções de batidas seguem pendentes.
 
-- Login de funcionário e acesso administrativo com credenciais.
-- Registro de ponto com localização, confirmação e foto.
-- Cadastro de funcionário, local de trabalho e credenciais.
-- Relatório individual de presença em PDF, com geração limitada a duas vezes por mês.
-- Área de justificativas para anexar atestado médico ou justificativa de presença em PDF, associada a funcionário e dia.
-- Tela inicial adaptada ao tema claro ou escuro do dispositivo.
+## Testes
 
-## Decisões pendentes
+```sh
+npm test
+```
 
-Antes de implementar as regras de produção, ainda precisam ser validados: tipos e ordem das batidas; localização válida e tolerância do GPS; aplicação do limite mensal dos relatórios; análise de justificativas; momento da foto e retenção de dados; permissões, segurança e recuperação de senha; dispositivos e navegadores suportados; acessibilidade, orçamento e responsáveis pela operação.
+Os testes usam bancos temporários e cobrem cadastro, autenticação, sessão, registro, validação de localização, acesso administrativo, horários, relatórios PDF e rejeição de requisições sem token CSRF. A câmera e a geolocalização de cada dispositivo requerem validação no ambiente de uso.
 
-## Documentos
+## Documentação do projeto
 
-- [`projeto.md`](projeto.md) — briefing, escopo e critérios de entrega.
-- [`perguntas_sobre_o_projeto.md`](perguntas_sobre_o_projeto.md) — respostas e anotações iniciais.
-- [`briefing_ponto_eletronico.pdf`](briefing_ponto_eletronico.pdf) — versão em PDF para compartilhar com o cliente.
-
-## Prazo informado
-
-Entrega prevista até **3 de janeiro de 2027**, para início de uso em **4 de janeiro de 2027**.
+O escopo original está em `projeto.md`, `perguntas_sobre_o_projeto.md` e `briefing_ponto_eletronico.pdf`.
