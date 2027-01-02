@@ -4,14 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ponto eletrônico | TOTÓ AUTO CENTER</title>
+  <link rel="icon" type="image/webp" href="/images/logo-toto.webp">
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
   <script src="/admin.js" defer></script>
 </head>
 <body>
-  <header class="topbar"><div class="brand"><span class="brand-mark">T</span><span><strong>TOTÓ</strong><small>AUTO CENTER</small></span></div><span class="top-label">PONTO ELETRÔNICO</span></header>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="TOTÓ AUTO CENTER — início">
+      <img class="brand-logo" src="/images/logo-toto.webp" alt="TOTÓ AUTO CENTER">
+      <span class="brand-caption">Gestão de jornada</span>
+    </a>
+    <span class="top-label">PONTO ELETRÔNICO</span>
+  </header>
   <main class="ponto-main">
     <section id="login" class="ponto-card">
+      <div class="login-brand">
+        <img src="/images/logo-toto.webp" alt="" width="132" height="78">
+        <span>Portal de ponto eletrônico</span>
+      </div>
       <h1>Entrar no ponto</h1><p>Use sua conta da empresa.</p>
       <form id="login-form">
         <label>Login<input name="username" autocomplete="username" required></label>
@@ -21,6 +32,9 @@
     </section>
     <section id="home" class="ponto-card" hidden>
       <h1 id="welcome"></h1><p id="site-name"></p>
+      <div class="live-clock" aria-label="Data e hora do servidor">
+        <time id="clock-time">--:--:--</time><span id="clock-date">Sincronizando horário…</span>
+      </div>
       <div id="employee-actions">
         <label>Tipo de registro
           <select id="kind"><option value="entrada">Entrada</option><option value="inicio_intervalo">Início do intervalo</option><option value="fim_intervalo">Fim do intervalo</option><option value="saida">Saída</option></select>
@@ -32,6 +46,8 @@
         <nav class="admin-nav" aria-label="Áreas administrativas">
           <button class="button quiet admin-tab" data-tab="register">Cadastro</button>
           <button class="button quiet admin-tab" data-tab="reports">Relatórios</button>
+          <button class="button quiet admin-tab" data-tab="justifications">Justificativas</button>
+          <button class="button quiet admin-tab" data-tab="adjustments">Ajustes de ponto</button>
         </nav>
         <nav class="admin-nav" id="register-nav" aria-label="Cadastros">
           <button class="button quiet register-tab" data-section="employees">Funcionários</button>
@@ -48,11 +64,18 @@
       <p>A localização é obtida pela Geolocation API do navegador, com permissão do dispositivo.</p>
       <p id="location-info" role="status"></p>
       <div class="location-details" id="location-details" hidden>
+        <iframe id="location-map" title="Mapa da localização atual" loading="lazy" referrerpolicy="no-referrer" hidden></iframe>
+        <p class="map-note">O mapa usa OpenStreetMap. Ao carregá-lo, as coordenadas serão enviadas ao serviço externo.</p>
+        <button class="button quiet" id="load-map" type="button">Mostrar mapa</button>
         <p><strong>Latitude</strong> <span id="latitude"></span></p>
         <p><strong>Longitude</strong> <span id="longitude"></span></p>
         <p><strong>Precisão</strong> <span id="accuracy"></span></p>
         <p><strong>Distância da empresa</strong> <span id="distance"></span></p>
       </div>
+      <details class="exception-box"><summary>Problema com GPS ou local?</summary>
+        <label>Motivo da exceção<input id="location-reason" maxlength="1000"></label>
+        <button class="button quiet" id="location-exception" type="button">Continuar com justificativa</button>
+      </details>
       <button class="button quiet" id="retry-location">Atualizar localização</button>
       <button class="button primary" id="confirm-location" disabled>Confirmar e abrir câmera</button>
       <button class="button quiet back">Voltar</button>
@@ -61,13 +84,18 @@
       <h1>Foto do momento</h1><p>Autorize a câmera e tire uma foto agora para registrar o ponto.</p>
       <video id="video" autoplay playsinline muted></video>
       <canvas id="snapshot" hidden></canvas>
+      <details class="exception-box"><summary>Não consigo usar a câmera</summary>
+        <label>Motivo da ausência de foto<input id="camera-reason" maxlength="1000"></label>
+        <button class="button quiet" id="camera-exception" type="button">Registrar sem foto</button>
+      </details>
       <button class="button primary" id="capture" disabled>Tirar foto</button>
       <button class="button primary" id="submit-point" hidden>Registrar com esta foto</button>
       <button class="button quiet" id="retake" hidden>Tirar outra foto</button>
       <button class="button quiet back">Cancelar</button>
     </section>
     <section id="receipt" class="ponto-card" hidden>
-      <h1>Ponto registrado</h1><p id="receipt-info"></p><button class="button primary back">Voltar ao início</button>
+      <h1>Ponto registrado</h1><p id="receipt-info"></p>
+      <a id="receipt-download" class="button quiet" download>Baixar comprovante PDF</a><button class="button primary back">Voltar ao início</button>
     </section>
     <p id="message" class="form-message" role="status" aria-live="polite"></p>
   </main>

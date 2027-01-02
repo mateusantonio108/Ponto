@@ -1,7 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let user = null, csrf = '', position = null, stream = null, photo = null, workSite = null;
-let flow = 0, locationRequest = 0;
+let flow = 0, locationRequest = 0, exceptionReason = '';
 const labels = {entrada:'Entrada',inicio_intervalo:'Início do intervalo',fim_intervalo:'Fim do intervalo',saida:'Saída'};
 
 function stopCamera() {
@@ -24,8 +24,28 @@ async function api(url, body) {
   if (!response.ok) throw new Error(data.error || 'Falha na solicitação.');
   return data;
 }
+let clockOffset=0, clockZone='America/Fortaleza', clockReady=false, clockSync=0;
+function tickClock() {
+  if(!clockReady || $('home').hidden) return;
+  const now=new Date(Date.now()+clockOffset);
+  $('clock-time').dateTime=now.toISOString();
+  $('clock-time').textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:clockZone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(now);
+  $('clock-date').textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:clockZone,weekday:'long',day:'2-digit',month:'long',year:'numeric'}).format(now);
+}
+async function syncClock() {
+  const request=++clockSync, start=Date.now();
+  try {
+    const data=await api('/api/clock');
+    if(request!==clockSync || !user) return;
+    clockOffset=data.now-(start+Date.now())/2; clockZone=data.zone; clockReady=true; tickClock();
+  } catch { if(!clockReady) $('clock-date').textContent='Horário do servidor indisponível.'; }
+}
+setInterval(tickClock,250);
+setInterval(()=>{if(user) syncClock();},300000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden && user) syncClock();});
 function showHome() {
   screen('home');
+  syncClock();
   $('welcome').textContent = 'Olá, ' + user.name;
   $('employee-actions').hidden = user.role !== 'employee';
   $('site-name').textContent = user.role === 'admin' ? 'Painel de registros do administrador' : 'Registro de jornada';
@@ -42,8 +62,10 @@ async function loadHistory() {
     for (const item of data.items) {
       const row = document.createElement('p');
       row.className = 'history-row';
-      const date = new Date(item.recordedAt).toLocaleString('pt-BR');
-      row.textContent = [item.name,labels[item.kind],date].filter(Boolean).join(' · ');
+      const date = new Date(item.recordedAt).toLocaleString('pt-BR',{timeZone:item.timezone});
+      row.textContent = [item.name,labels[item.kind],date,item.exceptionReason?'Exceção: '+item.exceptionReason:null].filter(Boolean).join(' · ');
+      const link=document.createElement('a'); link.href='/api/receipts/'+item.id;
+      link.textContent='Comprovante'; link.className='receipt-link'; row.append(' · ',link);
       $('history').append(row);
     }
   } catch (e) { $('history').textContent = e.message; }
@@ -58,7 +80,7 @@ $('login-form').addEventListener('submit',async event => {
   } catch(e) { message(e.message); }
 });
 document.querySelector('.logout').addEventListener('click',async () => {
-  try { await api('/api/logout',{}); user=null; csrf=''; position=null; photo=null; screen('login'); }
+  try { await api('/api/logout',{}); user=null; csrf=''; position=null; photo=null; clockReady=false; clockSync++; screen('login'); }
   catch(e) { message(e.message); }
 });
 document.querySelectorAll('.back').forEach(button => button.addEventListener('click',() => {
@@ -74,6 +96,7 @@ function locateDevice() {
   position=null;
   $('confirm-location').disabled=true;
   $('location-details').hidden=true;
+  $('location-map').removeAttribute('src'); $('location-map').hidden=true;
   $('location-info').textContent='Solicitando localização ao dispositivo…';
   if (!window.isSecureContext) {
     $('location-info').textContent='A localização exige HTTPS ou localhost.';
@@ -92,6 +115,19 @@ function locateDevice() {
     $('longitude').textContent=position.longitude.toFixed(6);
     $('accuracy').textContent='± '+Math.round(position.accuracy)+' m';
     $('distance').textContent=Math.round(distance)+' m · raio permitido '+workSite.radius_m+' m';
+    const map=$('location-map');
+    // Mantém o ponto do funcionário e a empresa dentro da área visível.
+    const lat=position.latitude, lon=position.longitude;
+    const dy=Math.max(0.003,Math.abs(lat-workSite.latitude)*0.7);
+    const dx=Math.max(0.004,Math.abs(lon-workSite.longitude)*0.7);
+    const bbox=[Math.max(-180,(lon+workSite.longitude)/2-dx),Math.max(-85,(lat+workSite.latitude)/2-dy),
+      Math.min(180,(lon+workSite.longitude)/2+dx),Math.min(85,(lat+workSite.latitude)/2+dy)].join(',');
+    map.removeAttribute('src'); map.hidden=true;
+    $('load-map').hidden=false;
+    $('load-map').onclick=()=>{
+      map.src='https://www.openstreetmap.org/export/embed.html?'+new URLSearchParams({bbox,layer:'mapnik',marker:lat+','+lon});
+      map.hidden=false; $('load-map').hidden=true;
+    };
     $('location-details').hidden=false;
     const valid=distance<=workSite.radius_m && position.accuracy<=workSite.radius_m;
     $('location-info').textContent=valid ? 'Localização obtida · '+workSite.name :
@@ -106,7 +142,9 @@ function locateDevice() {
   },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
 }
 $('locate-start').addEventListener('click',async () => {
-  position=null; photo=null; workSite=null;
+  position=null; photo=null; workSite=null; exceptionReason='';
+  $('location-reason').value=''; $('camera-reason').value='';
+  $('location-map').removeAttribute('src'); $('location-map').hidden=true;
   $('confirm-location').disabled=true;
   $('location-details').hidden=true;
   $('location-info').textContent='Consultando local de trabalho…';
@@ -123,6 +161,13 @@ $('locate-start').addEventListener('click',async () => {
 $('retry-location').addEventListener('click',() => {
   if (workSite) locateDevice();
   else $('locate-start').click();
+});
+$('location-exception').addEventListener('click',()=>{
+  const reason=$('location-reason').value.trim();
+  if(!reason || !workSite) {message('Informe o motivo da exceção e confirme seu local de trabalho.');return;}
+  exceptionReason=reason;
+  if(!position) position={latitude:null,longitude:null,accuracy:null};
+  $('confirm-location').disabled=false; $('confirm-location').click();
 });
 $('confirm-location').addEventListener('click',async () => {
   if (!position) return;
@@ -149,12 +194,19 @@ $('capture').addEventListener('click',() => {
   $('submit-point').hidden=false; $('retake').hidden=false; message('');
 });
 $('retake').addEventListener('click',() => { photo=null; $('confirm-location').click(); });
+$('camera-exception').addEventListener('click',()=>{
+  const reason=$('camera-reason').value.trim();
+  if(!reason || !position) {message('Informe o motivo da ausência de foto.');return;}
+  exceptionReason=[exceptionReason,'Sem foto: '+reason].filter(Boolean).join(' · ').slice(0,1000);
+  photo=null; $('submit-point').hidden=false; $('submit-point').click();
+});
 $('submit-point').addEventListener('click',async () => {
-  if (!photo || !position) return;
+  if ((!photo && !exceptionReason) || !position) return;
   $('submit-point').disabled=true;
   try {
-    const data=await api('/api/attendance',{...position,kind:$('kind').value,photo});
+    const data=await api('/api/attendance',{...position,kind:$('kind').value,photo,exceptionReason});
     screen('receipt');
+    $('receipt-download').href='/api/receipts/'+data.receipt.id;
     $('receipt-info').textContent=labels[data.receipt.kind]+' · '+new Date(data.receipt.recordedAt).toLocaleString('pt-BR')+' · Nº '+data.receipt.id;
     photo=null; position=null; $('snapshot').getContext('2d').clearRect(0,0,$('snapshot').width,$('snapshot').height);
   } catch(e) { message(e.message); }

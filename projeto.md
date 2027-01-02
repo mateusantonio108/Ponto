@@ -1,3 +1,5 @@
+> Atualização de escopo: a geração de relatórios individuais é ilimitada. As referências ao limite de duas gerações abaixo pertencem ao briefing original.
+
 # Ponto eletrônico
 
 ## Briefing

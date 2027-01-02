@@ -27,6 +27,8 @@ function initAttendance(db) {
     );
     CREATE INDEX IF NOT EXISTS attendance_user_date ON attendance(user_id,recorded_at);
   `);
+  if(!db.prepare('PRAGMA table_info(attendance)').all().some(c=>c.name==='exception_reason'))
+    db.exec('ALTER TABLE attendance ADD COLUMN exception_reason TEXT');
 }
 function tokenHash(token) { return crypto.createHash('sha256').update(token).digest('hex'); }
 function createSession(db, userId) {
@@ -43,22 +45,31 @@ function getSession(db, token) {
     WHERE s.token_hash=? AND s.expires_at>? AND u.active=1`).get(tokenHash(token), Date.now()) || null;
 }
 function recordAttendance(db, user, body) {
-  const { latitude, longitude, accuracy, kind, photo } = body;
+  let { latitude, longitude, accuracy, kind, photo } = body;
+  const reason=typeof body.exceptionReason==='string' ? body.exceptionReason.trim() : '';
+
   const fail = (message, status=400) => { throw Object.assign(new Error(message), { status }); };
+  if(reason.length>1000) fail('Motivo muito longo.');
   if (!['entrada','inicio_intervalo','fim_intervalo','saida'].includes(kind)) fail('Tipo de batida inválido.');
-  if (!validPosition(latitude, longitude, accuracy)) fail('Localização inválida.');
+  const hasLocation=validPosition(latitude, longitude, accuracy);
+  if (!hasLocation && !(reason && latitude==null && longitude==null && accuracy==null)) fail('Localização inválida.');
   const site = db.prepare('SELECT * FROM work_sites WHERE id=? AND active=1').get(user.siteId);
   if (!site) fail('Seu local de trabalho ainda não foi cadastrado.', 403);
-  const distance = distanceMeters(latitude, longitude, site.latitude, site.longitude);
-  if (accuracy > site.radius_m) fail('GPS impreciso. Tente novamente em um local com melhor sinal.');
-  if (distance > site.radius_m) fail('Você está fora do raio permitido da empresa.', 403);
-  if (typeof photo !== 'string' || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo) || photo.length > 2800000)
-    fail('Foto JPEG inválida ou muito grande.');
-  const bytes = Buffer.from(photo.slice('data:image/jpeg;base64,'.length), 'base64');
-  if (bytes.length < 100 || bytes.length > 2000000 || bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
-      bytes[bytes.length-2] !== 0xff || bytes[bytes.length-1] !== 0xd9) fail('Arquivo de foto inválido.');
-  const result = db.prepare(`INSERT INTO attendance(user_id,work_site_id,kind,latitude,longitude,accuracy_m,distance_m,photo)
-    VALUES(?,?,?,?,?,?,?,?)`).run(user.id, site.id, kind, latitude, longitude, accuracy, distance, bytes);
+  const distance = hasLocation ? distanceMeters(latitude, longitude, site.latitude, site.longitude) : -1;
+  if (!reason && accuracy > site.radius_m) fail('GPS impreciso. Tente novamente em um local com melhor sinal.');
+  if (!reason && distance > site.radius_m) fail('Você está fora do raio permitido da empresa.', 403);
+  let bytes=Buffer.alloc(0);
+  if(photo) {
+    if (typeof photo !== 'string' || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo) || photo.length > 2800000)
+      fail('Foto JPEG inválida ou muito grande.');
+    bytes=Buffer.from(photo.slice('data:image/jpeg;base64,'.length), 'base64');
+    if (bytes.length < 100 || bytes.length > 2000000 || bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
+        bytes[bytes.length-2] !== 0xff || bytes[bytes.length-1] !== 0xd9) fail('Arquivo de foto inválido.');
+  } else if(!reason) fail('Foto necessária ou informe o motivo da exceção.');
+  // -1 identifica precisão e distância desconhecidas em bancos antigos com colunas NOT NULL.
+  const result = db.prepare(`INSERT INTO attendance(user_id,work_site_id,kind,latitude,longitude,accuracy_m,distance_m,photo,exception_reason)
+    VALUES(?,?,?,?,?,?,?,?,?)`).run(user.id, site.id, kind, hasLocation?latitude:0, hasLocation?longitude:0,
+      hasLocation?accuracy:-1, distance, bytes, reason||null);
   return db.prepare('SELECT id,kind,recorded_at AS recordedAt FROM attendance WHERE id=?').get(Number(result.lastInsertRowid));
 }
 module.exports = { initAttendance, createSession, getSession, tokenHash, recordAttendance, distanceMeters };

@@ -1,0 +1,17 @@
+[Unit]
+Description=Backup consistente do banco de ponto
+
+[Service]
+Type=oneshot
+User=ponto
+Group=ponto
+EnvironmentFile=/etc/ponto/ponto.env
+Environment=PONTO_BACKUP_DIR=/var/lib/ponto/backups
+WorkingDirectory=/opt/ponto
+ExecStart=/usr/local/bin/node /opt/ponto/scripts/backup.js
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ponto

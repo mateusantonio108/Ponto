@@ -47,18 +47,34 @@ test('painel administrativo cadastra, configura horários e gera PDF individual'
     const jpeg=Buffer.concat([Buffer.from([255,216]),Buffer.alloc(120,1),Buffer.from([255,217])]);
     assert.equal((await post('/api/attendance',{latitude:-3.7,longitude:-38.5,accuracy:10,kind:'entrada',
       photo:'data:image/jpeg;base64,'+jpeg.toString('base64')},staff)).status,201);
+    const clock=await (await fetch(base+'/api/clock',{headers:staff})).json();
+    assert.equal(clock.zone,'America/Fortaleza');assert.ok(Math.abs(clock.now-Date.now())<5000);
+    const history=await (await fetch(base+'/api/attendance',{headers:staff})).json();
+    const attendanceId=history.items[0].id;
+    const receipt=await fetch(base+'/api/receipts/'+attendanceId,{headers:staff});
+    assert.equal(receipt.headers.get('content-type'),'application/pdf');
+    const justification={userId,date:'2027-01-01',description:'Teste',
+      pdf:'data:application/pdf;base64,'+Buffer.from('%PDF-1.4\n%%EOF').toString('base64')};
+    assert.equal((await post('/api/admin/justifications',justification,staff)).status,403);
+    const jr=await post('/api/admin/justifications',justification,admin);assert.equal(jr.status,201);
+    const jid=(await jr.json()).id;
+    assert.equal((await fetch(base+'/api/admin/justifications/'+jid,{headers:staff})).status,403);
+    assert.equal((await fetch(base+'/api/admin/justifications/'+jid,{headers:admin})).headers.get('content-type'),'application/pdf');
+    assert.equal((await post('/api/admin/adjustments',{userId,attendanceId,kind:'entrada',
+      effectiveAt:'2027-01-01T08:00-03:00',reason:'Teste'},admin)).status,201);
     const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit'})
       .formatToParts(new Date()).map(p=>[p.type,p.value]));
     const currentMonth=parts.year+'-'+parts.month;
     const preview=await (await fetch(base+'/api/admin/report-preview?userId='+userId+'&month='+currentMonth,{headers:admin})).json();
     assert.equal(preview.records.length,1);assert.equal(preview.records[0].kind,'Entrada');assert.equal(preview.generations,0);
 
-    for(let i=0;i<2;i++) {
+    for(let i=0;i<5;i++) {
       const pdf=await post('/api/admin/report',{userId,month:'2027-01'},admin);
       assert.equal(pdf.status,200);assert.equal(pdf.headers.get('content-type'),'application/pdf');
       assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0,8).toString(),'%PDF-1.4');
     }
-    assert.equal((await post('/api/admin/report',{userId,month:'2027-01'},admin)).status,409);
+    const after=await (await fetch(base+'/api/admin/report-preview?userId='+userId+'&month=2027-01',{headers:admin})).json();
+    assert.equal(after.generations,5);
     assert.equal((await post('/api/admin/employee',{id:userId,employee:{...employee,password:'nova-senha-func',active:true}},admin)).status,200);
     assert.equal((await fetch(base+'/api/me',{headers:staff})).status,401);
     await login('funcionario','nova-senha-func');

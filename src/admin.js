@@ -112,31 +112,74 @@ function reportData(db,userId,month) {
   const dateFormat=new Intl.DateTimeFormat('pt-BR',{timeZone:zone,day:'2-digit',month:'2-digit',year:'numeric'});
   const timeFormat=new Intl.DateTimeFormat('pt-BR',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const monthFormat=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit'});
-  const rows=db.prepare('SELECT kind,recorded_at FROM attendance WHERE user_id=? ORDER BY recorded_at,id').all(userId);
+  const rows=db.prepare('SELECT id,kind,recorded_at,exception_reason FROM attendance WHERE user_id=? ORDER BY recorded_at,id').all(userId);
   const kinds={entrada:'Entrada',inicio_intervalo:'Início do intervalo',fim_intervalo:'Fim do intervalo',saida:'Saída'};
   const records=[];
   for(const row of rows) {
     const date=new Date(row.recorded_at);
     const parts=Object.fromEntries(monthFormat.formatToParts(date).map(p=>[p.type,p.value]));
     if(parts.year+'-'+parts.month!==month) continue;
-    records.push({date:dateFormat.format(date),time:timeFormat.format(date),kind:kinds[row.kind]});
+    records.push({id:row.id,date:dateFormat.format(date),time:timeFormat.format(date),kind:kinds[row.kind],exceptionReason:row.exception_reason||null});
+  }
+  const adjustments=db.prepare('SELECT * FROM attendance_adjustments WHERE user_id=? ORDER BY effective_at,id').all(userId)
+    .filter(r=>{const parts=Object.fromEntries(monthFormat.formatToParts(new Date(r.effective_at)).map(p=>[p.type,p.value]));
+      return parts.year+'-'+parts.month===month;})
+    .map(r=>({id:r.id,attendanceId:r.attendance_id,date:dateFormat.format(new Date(r.effective_at)),
+      time:timeFormat.format(new Date(r.effective_at)),kind:kinds[r.kind],reason:r.reason,createdAt:r.created_at}));
+  // Indicadores informativos por dia civil. Jornadas noturnas exigem revisão humana.
+  const grouped=new Map();
+  for(const r of records) {if(!grouped.has(r.date)) grouped.set(r.date,[]); grouped.get(r.date).push(r.kind);}
+  const warnings=[];
+  for(const [date,sequence] of grouped) {
+    const expected=['Entrada','Início do intervalo','Fim do intervalo','Saída'];
+    let last=-1, unusual=false;
+    for(const kind of sequence) {const n=expected.indexOf(kind); if(n<=last) unusual=true; last=n;}
+    if(!sequence.includes('Entrada') || !sequence.includes('Saída') ||
+      sequence.includes('Início do intervalo')!==sequence.includes('Fim do intervalo') || unusual)
+      warnings.push(date+' · Verificar sequência de batidas.');
+  }
+  // Dias previstos sem batida são sinalizados para conferência de feriados, folgas e jornadas noturnas.
+  const weekdays=new Set(db.prepare('SELECT weekday FROM employee_hours WHERE user_id=?').all(userId).map(r=>r.weekday));
+  const localDate=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
+  const isoLocal=date=>{const p=Object.fromEntries(localDate.formatToParts(date).map(v=>[v.type,v.value]));
+    return p.year+'-'+p.month+'-'+p.day;};
+  const today=isoLocal(new Date());
+  const created=isoLocal(new Date(db.prepare('SELECT created_at FROM users WHERE id=?').get(userId).created_at));
+  const [year,monthNumber]=month.split('-').map(Number);
+  const recordedDates=new Set(rows.map(r=>isoLocal(new Date(r.recorded_at))));
+  const adjustmentDates=new Set(db.prepare('SELECT effective_at FROM attendance_adjustments WHERE user_id=?').all(userId)
+    .map(r=>isoLocal(new Date(r.effective_at))));
+  for(let day=1;day<=new Date(Date.UTC(year,monthNumber,0)).getUTCDate();day++) {
+    const iso=month+'-'+String(day).padStart(2,'0');
+    const weekday=new Date(iso+'T12:00:00Z').getUTCDay() || 7;
+    if(iso>=created && iso<today && weekdays.has(weekday) && !recordedDates.has(iso) && !adjustmentDates.has(iso))
+      warnings.push(iso+' · Jornada prevista sem batidas. Conferir folga ou ausência.');
   }
   const generations=db.prepare('SELECT COUNT(*) AS n FROM report_generations WHERE user_id=? AND reference_month=?').get(userId,month).n;
-  return {employee:{id:user.id,name:user.name,username:user.username},month,zone,records,generations};
+  return {employee:{id:user.id,name:user.name,username:user.username},month,zone,records,adjustments,warnings,generations};
 }
 function generateReport(db,adminId,userId,month) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const data=reportData(db,userId,month);
-    if(data.generations>=2) fail('Este funcionário já atingiu duas gerações para o mês de referência.',409);
     const lines=['TOTÓ AUTO CENTER - Relatório individual','Funcionário: '+data.employee.name,'Login: '+data.employee.username,
       'Referência: '+month+'   |   Fuso: '+data.zone,'','Data        Horário     Tipo'];
-    for(const row of data.records) lines.push(row.date+'     '+row.time+'     '+row.kind);
+    for(const row of data.records) {
+      lines.push(row.date+'     '+row.time+'     '+row.kind);
+      if(row.exceptionReason) lines.push('Exceção: '+row.exceptionReason);
+    }
     if(!data.records.length) lines.push('Nenhuma batida neste mês.');
-    lines.push('','Total de batidas: '+data.records.length);
+    lines.push('','Total de batidas originais: '+data.records.length);
+    if(data.adjustments.length) {
+      lines.push('','Ajustes administrativos (originais preservados)');
+      for(const a of data.adjustments) lines.push(a.date+' '+a.time+' '+a.kind+
+        (a.attendanceId?' · Ref. #'+a.attendanceId:' · Inclusão')+' · '+a.reason);
+    }
+    if(data.warnings.length) {lines.push('','Alertas para revisão'); for(const w of data.warnings) lines.push(w);}
+
     const pdf=makePdf(lines);
     db.prepare('INSERT INTO report_generations(user_id,reference_month,generated_by) VALUES(?,?,?)').run(userId,month,adminId);
     db.exec('COMMIT'); return pdf;
   } catch(e) { db.exec('ROLLBACK'); throw e; }
 }
-module.exports={initAdmin,adminData,saveEmployee,saveEmployeeHours,generateReport,reportData,checked};
+module.exports={makePdf,initAdmin,adminData,saveEmployee,saveEmployeeHours,generateReport,reportData,checked};

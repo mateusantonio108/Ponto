@@ -25,6 +25,8 @@ function renderAdmin() {
   document.getElementById('register-nav').hidden=adminTab!=='register';
   document.querySelectorAll('.register-tab').forEach(b=>b.classList.toggle('selected',b.dataset.section===registerSection));
   if(adminTab==='reports') { renderReports(); return; }
+  if(adminTab==='justifications') { renderJustifications(); return; }
+  if(adminTab==='adjustments') { renderAdjustments(); return; }
   if(registerSection==='sites') renderSites();
   if(registerSection==='employees') renderEmployees();
   if(registerSection==='hours') renderHours();
@@ -178,16 +180,22 @@ async function loadReportPreview() {
       const body=document.createElement('tbody');
       for(const row of data.records) {
         const tr=document.createElement('tr');
-        for(const value of [row.date,row.time,row.kind]) {const td=document.createElement('td');td.textContent=value;tr.append(td);}
+        for(const value of [row.date,row.time,row.kind+(row.exceptionReason?' · Exceção: '+row.exceptionReason:'')]) {const td=document.createElement('td');td.textContent=value;tr.append(td);}
         body.append(tr);
       }
       table.append(body);panel.append(table);
     } else {
       const empty=document.createElement('p');empty.textContent='Nenhuma presença registrada neste mês.';panel.append(empty);
     }
-    const limit=document.createElement('p');limit.textContent=data.generations+' de 2 gerações utilizadas neste mês de referência.';panel.append(limit);
+    for(const a of data.adjustments || []) {
+      const p=document.createElement('p');p.textContent='Ajuste · '+a.date+' '+a.time+' · '+a.kind+' · '+a.reason;panel.append(p);
+    }
+    for(const warning of data.warnings || []) {
+      const p=document.createElement('p');p.textContent='Atenção · '+warning;panel.append(p);
+    }
+    const limit=document.createElement('p');limit.textContent='Gerações realizadas neste mês de referência: '+data.generations;panel.append(limit);
     const button=document.createElement('button');button.className='button primary';button.type='button';
-    button.textContent='Gerar relatório PDF';button.disabled=data.generations>=2;
+    button.textContent='Gerar relatório PDF';
     const id=data.employee.id, month=data.month;
     button.onclick=async()=>{await downloadReport(id,month,button);if(panel.isConnected) loadReportPreview();};
     panel.append(button);
@@ -204,4 +212,94 @@ async function downloadReport(userId,month,button) {
     setTimeout(()=>URL.revokeObjectURL(url),1000);message('Relatório gerado.');
   } catch(e) { message(e.message); }
   finally {button.disabled=false;}
+}
+
+function fileAsDataUrl(file) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(new Error('Não foi possível ler o arquivo.'));reader.readAsDataURL(file);
+  });
+}
+async function renderJustifications() {
+  const root=adminRoot();
+  root.innerHTML=`<h3>Justificativas</h3>
+    <form id="justification-form">
+      <label>Funcionário<select name="userId" required>${options(adminState.employees,null,'Selecione')}</select></label>
+      <label>Data de referência<input name="date" type="date" required></label>
+      <label>Descrição<input name="description" maxlength="1000" required></label>
+      <label>Arquivo PDF (até 5 MB)<input name="pdf" type="file" accept="application/pdf,.pdf" required></label>
+      <button class="button primary">Anexar justificativa</button>
+    </form><div id="justification-list"></div>`;
+  const form=root.querySelector('form');
+  form.onsubmit=async e=>{
+    e.preventDefault();const f=new FormData(form), file=f.get('pdf');
+    if(!file || file.size>5242880) {message('Selecione um PDF de até 5 MB.');return;}
+    const button=form.querySelector('button');button.disabled=true;
+    try {
+      const pdf=await fileAsDataUrl(file);
+      await api('/api/admin/justifications',{userId:Number(f.get('userId')),date:f.get('date'),description:f.get('description'),pdf});
+      renderJustifications();message('Justificativa anexada.');
+    } catch(err) {message(err.message);} finally {button.disabled=false;}
+  };
+  const list=root.querySelector('#justification-list');
+  try {
+    const data=await api('/api/admin/justifications');
+    if(!list.isConnected) return;
+    if(!data.items.length) list.textContent='Nenhuma justificativa anexada.';
+    for(const j of data.items) {
+      const p=document.createElement('p');p.className='history-row';
+      p.textContent=j.name+' · '+j.date+' · '+j.description+' · ';
+      const link=document.createElement('a');link.href='/api/admin/justifications/'+j.id;link.textContent='Baixar PDF';link.className='receipt-link';
+      p.append(link);list.append(p);
+    }
+  } catch(e) {list.textContent=e.message;}
+}
+async function renderAdjustments() {
+  const root=adminRoot();
+  root.innerHTML=`<h3>Ajustes de ponto</h3>
+    <p>As batidas originais são preservadas. Registre o motivo de cada ajuste.</p>
+    <form id="adjustment-form">
+      <label>Funcionário<select name="userId" required>${options(adminState.employees,null,'Selecione')}</select></label>
+      <label>Batida original<select name="attendanceId"><option value="">Inclusão de batida ausente</option></select></label>
+      <label>Tipo<select name="kind"><option value="entrada">Entrada</option><option value="inicio_intervalo">Início do intervalo</option><option value="fim_intervalo">Fim do intervalo</option><option value="saida">Saída</option></select></label>
+      <label>Data e hora ajustadas<input name="localTime" type="datetime-local" required></label>
+      <label>Deslocamento UTC do local (ex. -03:00)<input name="offset" value="-03:00" pattern="[+-][0-9]{2}:[0-9]{2}" required></label>
+      <label>Motivo<input name="reason" maxlength="1000" required></label>
+      <button class="button primary">Registrar ajuste</button>
+    </form><div id="adjustment-list"></div>`;
+  const form=root.querySelector('form');
+  let request=0;
+  form.elements.userId.onchange=async()=>{
+    const n=++request, id=Number(form.elements.userId.value);
+    const select=form.elements.attendanceId;
+    select.innerHTML='<option value="">Inclusão de batida ausente</option>';
+    if(!id) return;
+    try {
+      const data=await api('/api/admin/attendance?userId='+id);
+      if(n!==request || !form.isConnected) return;
+      for(const a of data.items) {
+        const opt=document.createElement('option');opt.value=a.id;
+        opt.textContent='#'+a.id+' · '+new Date(a.recordedAt).toLocaleString('pt-BR')+' · '+a.kind;select.append(opt);
+      }
+    } catch(e) {message(e.message);}
+  };
+  form.onsubmit=async e=>{
+    e.preventDefault();const f=new FormData(form);
+    try {
+      await api('/api/admin/adjustments',{userId:Number(f.get('userId')),attendanceId:Number(f.get('attendanceId'))||null,
+        kind:f.get('kind'),effectiveAt:f.get('localTime')+f.get('offset'),reason:f.get('reason')});
+      renderAdjustments();message('Ajuste registrado.');
+    } catch(err) {message(err.message);}
+  };
+  const list=root.querySelector('#adjustment-list');
+  try {
+    const data=await api('/api/admin/adjustments');
+    if(!list.isConnected) return;
+    if(!data.items.length) list.textContent='Nenhum ajuste registrado.';
+    for(const a of data.items) {
+      const p=document.createElement('p');p.className='history-row';
+      p.textContent=[a.name,new Date(a.effectiveAt).toLocaleString('pt-BR'),a.kind,a.reason,a.attendanceId?'Ref. #'+a.attendanceId:'Inclusão'].join(' · ');
+      list.append(p);
+    }
+  } catch(e) {list.textContent=e.message;}
 }

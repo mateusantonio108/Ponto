@@ -1,0 +1,24 @@
+[Unit]
+Description=Ponto Eletrônico TOTÓ AUTO CENTER
+After=network.target
+
+[Service]
+Type=simple
+User=ponto
+Group=ponto
+WorkingDirectory=/opt/ponto
+EnvironmentFile=/etc/ponto/ponto.env
+ExecStart=/usr/local/bin/node /opt/ponto/server.js
+Restart=on-failure
+RestartSec=3
+StateDirectory=ponto
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ponto
+
+[Install]
+WantedBy=multi-user.target
